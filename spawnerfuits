@@ -1,0 +1,435 @@
+-- S Spawner: visual-only Blox Fruits "spawner" prank UI.
+-- Client-side GUI only: no HTTP, no loadstring, no remotes, no file access, no executor-only API required.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+
+local COOLDOWN = 15 * 60
+local GUI_NAME = "SSpawnerUI"
+local THUMB = "rbxthumb://type=Asset&id=%d&w=150&h=150"
+
+local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+-- Values: bloxfruitsvalues.com value list (all 4 pages), read 2026-12-10; the site says it was updated 8 Dec 2026.
+-- Every item listed at 50M or more, highest first. Eclipse is listed as O/C (no number) and is left out.
+-- img: Creator Store decal whose art matches the site's picture (checked by eye).
+-- rid: the site's own picture, uploaded as an Image to the owner's Roblox account (approved 2026-12-10).
+local ITEMS = {
+	{"Rabid Dog Blade", "Limited", "18.24B", rid = 101351204565573},
+	{"Vibes (Frame Break)", "Limited", "11.84B", rid = 88668538214175},
+	{"Doghouse (Frame Break)", "Limited", "11.52B", rid = 120581586132589},
+	{"Galaxy Empyrean Kitsune", "Limited", "10.56B", img = 98287557668587},
+	{"Crimson Empyrean Kitsune", "Limited", "8.22B", img = 83937082497695},
+	{"Parrot", "Limited", "7.86B", rid = 117844965488322},
+	{"Ember West Dragon", "Limited", "7.68B", img = 134616092203917},
+	{"Meme-Meme", "Limited", "6.33B", img = 70689068595399},
+	{"Purple Lightning", "Limited", "5.58B", rid = 119106574744672},
+	{"Super Spirit Pain", "Limited", "3.33B", rid = 127264862585384},
+	{"West Dragon", "Mythical", "2.88B", img = 92586316305936},
+	{"Arcsteel Magnet", "Limited", "2.8B", rid = 132256047681384},
+	{"Fruit Notifier", "Gamepass", "2.64B", img = 13060390874},
+	{"Runic Fiend", "Limited", "2.49B", rid = 92502965624666},
+	{"East Dragon", "Mythical", "2.4B", img = 101673027552927},
+	{"Divine Portal", "Limited", "2.19B", img = 93665991790069},
+	{"Red Lightning", "Limited", "2.16B", rid = 107759702144189},
+	{"Dog Blade", "Limited", "1.65B", rid = 101928470280169},
+	{"Celestial Pain", "Limited", "1.41B", rid = 101626170237047},
+	{"Fiend Yeti", "Limited", "1.28B", img = 71804234288076},
+	{"Dragon Token", "Limited", "1.28B", img = 130919431042625},
+	{"Mythical Scrolls", "Gamepass", "1.11B", rid = 134373669446258},
+	{"Werewolf", "Limited", "800M", img = 122611554036340},
+	{"Dark Blade", "Gamepass", "780M", img = 13892532176},
+	{"Sadness Pain", "Limited", "680M", img = 118008633028490},
+	{"Legendary Scrolls", "Gamepass", "510M", rid = 120772860589574},
+	{"Kitsune", "Mythical", "480M", img = 15664722036},
+	{"Azura Bomb", "Limited", "470M", rid = 102528141340958},
+	{"Nuclear Bomb", "Limited", "440M", rid = 71134402399242},
+	{"Thermite Bomb", "Limited", "400M", rid = 119868446685622},
+	{"Frustration Pain", "Limited", "350M", rid = 75907872269888},
+	{"Matrix Eagle", "Limited", "340M", rid = 87228422977826},
+	{"Magnet", "Mythical", "330M", img = 121464537839284},
+	{"Starlight Gravity", "Limited", "320M", img = 104032210043137},
+	{"2x Mastery", "Gamepass", "300M", img = 12973367693},
+	{"2x Money", "Gamepass", "300M", img = 18384697674},
+	{"+1 Fruit Storage", "Gamepass", "270M", img = 11847809393},
+	{"Green Lightning", "Limited", "200M", rid = 132979282476110},
+	{"Requiem Eagle", "Limited", "190M", rid = 86866407694508},
+	{"2x Boss Drops", "Gamepass", "180M", img = 16084252174},
+	{"Fast Boats", "Gamepass", "180M", img = 11587766330},
+	{"Rose Quartz Diamond", "Limited", "180M", rid = 90177658454300},
+	{"Emerald Diamond", "Limited", "150M", rid = 79196892598645},
+	{"Yellow Lightning", "Limited", "140M", rid = 123155471284728},
+	{"Hellfire Gas", "Limited", "110M", img = 114921313053252},
+	{"Venom", "Mythical", "100M", img = 14678077570},
+	{"Control", "Mythical", "90M", img = 106777164949348},
+	{"Tiger", "Mythical", "80M", img = 82413201503769},
+	{"Ruby Diamond", "Limited", "80M", rid = 127948688152815},
+	{"Torment Pain", "Limited", "80M", img = 123344854884358},
+	{"Yeti", "Mythical", "70M", img = 89767151942616},
+	{"Gas", "Mythical", "60M", img = 129324553503841},
+}
+
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local BG, PANEL, ROW, HOT = C(12, 11, 18), C(21, 20, 30), C(29, 28, 41), C(46, 41, 70)
+local TEXT, SUB = C(238, 236, 246), C(140, 138, 162)
+local ACCENT, PINK, CYAN, BAD, GOOD = C(139, 92, 246), C(236, 72, 153), C(56, 220, 255), C(255, 84, 96), C(80, 220, 140)
+local WARN = C(255, 196, 64)
+local CAT = {Mythical = C(255, 110, 130), Limited = C(250, 200, 80), Gamepass = GOOD}
+local NEON = ColorSequence.new({ColorSequenceKeypoint.new(0, CYAN), ColorSequenceKeypoint.new(0.5, ACCENT), ColorSequenceKeypoint.new(1, PINK)})
+local S_FONT = Font.new(Font.fromEnum(Enum.Font.GothamBlack).Family, Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
+local CENTER, LEFT, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function round(o, r) return new("UICorner", {CornerRadius = r and UDim.new(0, r) or UDim.new(0.5, 0)}, o) end
+local function outline(o, color, t, tr) return new("UIStroke", {Color = color, Thickness = t or 1, Transparency = tr or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o) end
+-- A UIGradient also tints the text of the object it sits on, so text always lives on its own child label.
+local function gradient(o, seq, rot) return new("UIGradient", {Color = seq or ColorSequence.new(ACCENT, PINK), Rotation = rot or 25}, o) end
+local function text(parent, str, size, color, x, y, w, h, align, font, z)
+	return new("TextLabel", {BackgroundTransparency = 1, Text = str, TextSize = size, TextColor3 = color,
+		Font = font or Enum.Font.GothamBold, TextXAlignment = align or LEFT, TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), ZIndex = z or 1}, parent)
+end
+local function centered(class, size, props, parent)
+	props.AnchorPoint = Vector2.new(0.5, 0.5)
+	props.Position = UDim2.fromScale(0.5, 0.5)
+	props.Size = UDim2.fromOffset(size, size)
+	return new(class, props, parent)
+end
+local function tween(o, t, props, style, dir)
+	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+local loops = {}
+local function loop(o, t, props, style, reverses, delay)
+	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, reverses or false, delay or 0), props)
+	tw:Play()
+	loops[#loops + 1] = tw
+	return tw
+end
+
+local player = Players.LocalPlayer
+local gui = new("ScreenGui", {Name = GUI_NAME, ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, nil)
+local parents = {
+	function() return type(gethui) == "function" and gethui() or nil end,
+	function() return game:GetService("CoreGui") end,
+	function() return player:WaitForChild("PlayerGui", 10) end,
+}
+for _, get in ipairs(parents) do
+	local ok = pcall(function()
+		local p = get()
+		local old = p:FindFirstChild(GUI_NAME)
+		if old then old:Destroy() end
+		gui.Parent = p
+	end)
+	if ok and gui.Parent then break end
+end
+if not gui.Parent then return end
+
+local conns = {}
+local function track(c) conns[#conns + 1] = c return c end
+gui.Destroying:Connect(function()
+	for _, c in ipairs(conns) do c:Disconnect() end
+	for _, tw in ipairs(loops) do tw:Cancel() end
+end)
+
+-- Keeps a dragged object's anchor point at least `pad` pixels inside the screen.
+local function clampInto(target, pos, pad)
+	local size = gui.AbsoluteSize
+	local sx, sy = pos.X.Scale * size.X, pos.Y.Scale * size.Y
+	local x = math.clamp(sx + pos.X.Offset, pad, math.max(pad, size.X - pad)) - sx
+	local y = math.clamp(sy + pos.Y.Offset, pad, math.max(pad, size.Y - pad)) - sy
+	target.Position = UDim2.new(pos.X.Scale, x, pos.Y.Scale, y)
+end
+
+-- Drag with mouse or touch. A press that barely moves counts as a tap.
+local function draggable(handle, target, pad, onTap, onPress)
+	local active, startInput, startPos, moved
+	track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() clampInto(target, target.Position, pad) end))
+	track(handle.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			active, startInput, startPos, moved = i, i.Position, target.Position, false
+			if onPress then onPress(true) end
+		end
+	end))
+	track(UIS.InputChanged:Connect(function(i)
+		if active and (i.UserInputType == Enum.UserInputType.MouseMovement or i == active) then
+			local d = i.Position - startInput
+			if d.Magnitude > 6 then moved = true end
+			if moved then clampInto(target, UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y), pad) end
+		end
+	end))
+	track(UIS.InputEnded:Connect(function(i)
+		if active and (i == active or i.UserInputType == Enum.UserInputType.MouseButton1) then
+			active = nil
+			if onPress then onPress(false) end
+			if not moved and onTap then onTap() end
+		end
+	end))
+end
+
+-- S emblem: neon ring, spinning gradient plate, dark diamond, italic S with a chromatic split and a glint.
+local function emblem(parent, scale)
+	local root = new("Frame", {Name = "Emblem", BackgroundTransparency = 1, Size = UDim2.fromOffset(60, 60)}, parent)
+	new("UIScale", {Scale = scale}, root)
+	local glow = centered("Frame", 66, {BackgroundColor3 = ACCENT, BackgroundTransparency = 0.88, ZIndex = 1}, root)
+	round(glow)
+	local ring = centered("Frame", 58, {BackgroundTransparency = 1, ZIndex = 2}, root)
+	round(ring)
+	local ringGrad = gradient(outline(ring, WHITE, 2), NEON, 30)
+	local plate = centered("Frame", 42, {BackgroundColor3 = WHITE, ZIndex = 3}, root)
+	round(plate, 6)
+	gradient(plate, NEON, 45)
+	local diamond = centered("Frame", 40, {BackgroundColor3 = BG, Rotation = 45, ZIndex = 4}, root)
+	round(diamond, 7)
+	gradient(outline(diamond, WHITE, 2), NEON, 0)
+	local function letter(dx, dy, color, z)
+		local t = centered("TextLabel", 44, {BackgroundTransparency = 1, Text = "S", TextSize = 36, FontFace = S_FONT, TextColor3 = color, ZIndex = z}, root)
+		t.Position = UDim2.new(0.5, dx, 0.5, dy)
+		return t
+	end
+	letter(-2, 1, CYAN, 5)
+	letter(2, 0, PINK, 6)
+	local top = letter(0, 0, WHITE, 7)
+	outline(top, BLACK, 1.5).ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	local LAV = C(222, 208, 255)
+	local glint = gradient(top, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, LAV), ColorSequenceKeypoint.new(0.42, LAV), ColorSequenceKeypoint.new(0.5, WHITE),
+		ColorSequenceKeypoint.new(0.58, LAV), ColorSequenceKeypoint.new(1, LAV)}), 20)
+	glint.Offset = Vector2.new(-1, 0)
+	loop(ringGrad, 3, {Rotation = 390})
+	loop(plate, 9, {Rotation = 360})
+	loop(glow, 1.2, {BackgroundTransparency = 0.74, Size = UDim2.fromOffset(72, 72)}, Enum.EasingStyle.Sine, true)
+	loop(glint, 1.1, {Offset = Vector2.new(1, 0)}, Enum.EasingStyle.Quad, false, 1.6)
+	return root
+end
+
+-- Floating logo
+local logo = new("Frame", {Name = "Logo", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 52, 0.4, 0), Size = UDim2.fromOffset(60, 60), ZIndex = 10}, gui)
+local logoScale = new("UIScale", {Scale = 0}, logo)
+emblem(logo, 1)
+local hit = new("TextButton", {Name = "Hit", Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20}, logo)
+tween(logoScale, 0.7, {Scale = 1}, Enum.EasingStyle.Back)
+local hovering = false
+track(hit.MouseEnter:Connect(function() hovering = true tween(logoScale, 0.2, {Scale = 1.1}) end))
+track(hit.MouseLeave:Connect(function() hovering = false tween(logoScale, 0.2, {Scale = 1}) end))
+
+-- Window
+local SHUT_H, OPEN_H = 240, 404
+local main = new("Frame", {Name = "Main", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, -180),
+	Size = UDim2.fromOffset(340, SHUT_H), BackgroundColor3 = BG, ClipsDescendants = true, Visible = false}, gui)
+round(main, 14)
+gradient(outline(main, WHITE, 1.5), NEON, 30)
+local mainScale = new("UIScale", {}, main)
+local function baseScale()
+	local cam = workspace.CurrentCamera
+	if not cam then return 1 end
+	return math.clamp(math.min(cam.ViewportSize.X / 380, cam.ViewportSize.Y / 440), 0.6, 1)
+end
+
+local bar = new("Frame", {Name = "TitleBar", Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = PANEL, BorderSizePixel = 0, Active = true}, main)
+local mini = emblem(bar, 0.55)
+mini.Position = UDim2.fromOffset(8, 6)
+text(bar, "FRUIT SPAWNER", 15, TEXT, 48, 0, 150, 44, nil, Enum.Font.GothamBlack)
+local dot = new("Frame", {BackgroundColor3 = GOOD, Position = UDim2.fromOffset(212, 19), Size = UDim2.fromOffset(6, 6)}, bar)
+round(dot)
+loop(dot, 0.8, {BackgroundTransparency = 0.7}, Enum.EasingStyle.Sine, true)
+text(bar, "CONNECTED", 10, GOOD, 222, 0, 70, 44)
+local close = new("TextButton", {Name = "Close", Text = "X", TextSize = 13, Font = Enum.Font.GothamBold, TextColor3 = TEXT, BackgroundColor3 = ROW, AutoButtonColor = false,
+	Position = UDim2.new(1, -34, 0, 10), Size = UDim2.fromOffset(24, 24)}, bar)
+round(close, 6)
+track(close.MouseEnter:Connect(function() tween(close, 0.15, {BackgroundColor3 = BAD}) end))
+track(close.MouseLeave:Connect(function() tween(close, 0.15, {BackgroundColor3 = ROW}) end))
+draggable(bar, main, 30)
+
+local function iconTile(parent, item, x, y, size, z)
+	local tile = new("Frame", {Name = "Icon", Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size), BackgroundColor3 = WHITE, ZIndex = z}, parent)
+	round(tile, 8)
+	local g = item.g
+	gradient(tile, ColorSequence.new(g and g[2] or HOT, g and g[3] or ROW), 135)
+	local glyph = g and g[1] or string.sub(item[1], 1, 1)
+	text(tile, glyph, math.floor(size * (g and 0.56 or 0.45)), WHITE, 0, 0, size, size, CENTER, Enum.Font.GothamBlack, z + 1).TextTruncate = Enum.TextTruncate.None
+	local image = item.img and string.format(THUMB, item.img) or item.rid and ("rbxassetid://" .. item.rid)
+	if image then
+		round(new("ImageLabel", {BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Image = image, ScaleType = Enum.ScaleType.Fit, ZIndex = z + 2}, tile), 8)
+	end
+	outline(tile, WHITE, 1, 0.85)
+	return tile
+end
+
+-- Selector box
+local selector = new("TextButton", {Name = "Selector", Text = "", AutoButtonColor = false, BackgroundColor3 = ROW, Position = UDim2.fromOffset(12, 54), Size = UDim2.fromOffset(316, 46)}, main)
+round(selector, 10)
+local selStroke = outline(selector, HOT, 1)
+local selTile = iconTile(selector, {"?", g = {"?", HOT, ROW}}, 7, 7, 32, 2)
+local selName = text(selector, "Select an item", 13, TEXT, 48, 0, 170, 46, nil, nil, 2)
+local selValue = text(selector, "", 12, PINK, 214, 0, 70, 46, RIGHT, Enum.Font.GothamBlack, 2)
+local arrow = text(selector, "\u{25BC}", 10, SUB, 286, 0, 22, 46, CENTER, nil, 2)
+
+-- Dropdown
+local drop = new("Frame", {Name = "Dropdown", Position = UDim2.fromOffset(12, 106), Size = UDim2.fromOffset(316, 0), BackgroundColor3 = PANEL, ClipsDescendants = true, Visible = false, ZIndex = 3}, main)
+round(drop, 10)
+local search = new("TextBox", {Name = "Search", Text = "", PlaceholderText = "Search " .. #ITEMS .. " items...", PlaceholderColor3 = SUB, TextColor3 = TEXT, TextSize = 13,
+	Font = Enum.Font.Gotham, TextXAlignment = LEFT, BackgroundColor3 = ROW, ClearTextOnFocus = false, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(300, 32), ZIndex = 4}, drop)
+round(search, 8)
+new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, search)
+local searchStroke = outline(search, HOT, 1)
+track(search.Focused:Connect(function() tween(searchStroke, 0.15, {Color = ACCENT}) end))
+track(search.FocusLost:Connect(function() tween(searchStroke, 0.15, {Color = HOT}) end))
+local list = new("ScrollingFrame", {Name = "List", Position = UDim2.fromOffset(8, 46), Size = UDim2.fromOffset(300, 236), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 4, ScrollBarImageColor3 = ACCENT, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 4}, drop)
+new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, list)
+local empty = text(drop, "No items found", 12, SUB, 8, 120, 300, 20, CENTER, nil, 5)
+empty.Visible = false
+
+-- Spawn panel
+local panel = new("Frame", {Name = "Panel", Position = UDim2.fromOffset(12, 110), Size = UDim2.fromOffset(316, 118), BackgroundColor3 = PANEL}, main)
+round(panel, 10)
+local status = text(panel, "Select an item and press Spawn.", 12, SUB, 12, 8, 292, 18, nil, Enum.Font.Gotham)
+local barBg = new("Frame", {Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(292, 8), BackgroundColor3 = ROW, ClipsDescendants = true}, panel)
+round(barBg, 4)
+local fill = new("Frame", {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE}, barBg)
+round(fill, 4)
+local fillGradient = gradient(fill, NEON, 0)
+local eta = text(panel, "", 11, SUB, 12, 46, 292, 14, nil, Enum.Font.Gotham)
+local spawnBtn = new("TextButton", {Name = "Spawn", Text = "", AutoButtonColor = false, BackgroundColor3 = WHITE, AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0, 88), Size = UDim2.fromOffset(292, 42)}, panel)
+round(spawnBtn, 10)
+local spawnGradient = gradient(spawnBtn)
+local spawnText = text(spawnBtn, "SPAWN", 15, WHITE, 0, 0, 292, 42, CENTER, Enum.Font.GothamBlack)
+local spawnScale = new("UIScale", {}, spawnBtn)
+loop(spawnGradient, 2.4, {Offset = Vector2.new(0.25, 0)}, Enum.EasingStyle.Sine, true)
+
+local selected, running, dropOpen = nil, false, false
+
+local function setDrop(open)
+	if dropOpen == open then return end
+	dropOpen = open
+	tween(arrow, 0.25, {Rotation = open and 180 or 0})
+	selStroke.Color = open and ACCENT or HOT
+	if open then
+		search.Text = ""
+		drop.Visible, panel.Visible = true, false
+		tween(main, 0.32, {Size = UDim2.fromOffset(340, OPEN_H)})
+		tween(drop, 0.32, {Size = UDim2.fromOffset(316, 288)})
+	else
+		search:ReleaseFocus()
+		tween(main, 0.26, {Size = UDim2.fromOffset(340, SHUT_H)})
+		tween(drop, 0.26, {Size = UDim2.fromOffset(316, 0)}).Completed:Connect(function()
+			if not dropOpen then
+				drop.Visible, panel.Visible = false, true
+				panel.Position = UDim2.fromOffset(12, 122)
+				tween(panel, 0.25, {Position = UDim2.fromOffset(12, 110)})
+			end
+		end)
+	end
+end
+
+local rows = {}
+for i, item in ipairs(ITEMS) do
+	local row = new("TextButton", {Text = "", AutoButtonColor = false, BackgroundColor3 = ROW, Size = UDim2.new(1, -8, 0, 44), LayoutOrder = i, ZIndex = 5}, list)
+	round(row, 8)
+	iconTile(row, item, 5, 5, 34, 6)
+	text(row, item[1], 12, TEXT, 46, 5, 170, 18, nil, Enum.Font.GothamBold, 6)
+	text(row, item[2], 10, CAT[item[2]] or SUB, 46, 23, 170, 14, nil, Enum.Font.GothamMedium, 6)
+	text(row, item[3], 12, PINK, 214, 0, 70, 44, RIGHT, Enum.Font.GothamBlack, 6)
+	track(row.MouseEnter:Connect(function() tween(row, 0.15, {BackgroundColor3 = HOT}) end))
+	track(row.MouseLeave:Connect(function() tween(row, 0.15, {BackgroundColor3 = ROW}) end))
+	track(row.Activated:Connect(function()
+		selected = item
+		selTile:Destroy()
+		selTile = iconTile(selector, item, 7, 7, 32, 2)
+		selName.Text, selValue.Text = item[1], item[3]
+		status.Text, status.TextColor3 = "Ready to spawn.", SUB
+		setDrop(false)
+	end))
+	rows[i] = row
+end
+track(search:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = string.lower(search.Text)
+	local shown = 0
+	for i, item in ipairs(ITEMS) do
+		local v = string.find(string.lower(item[1]), q, 1, true) ~= nil
+		rows[i].Visible = v
+		if v then shown += 1 end
+	end
+	empty.Visible = shown == 0
+	list.CanvasPosition = Vector2.new()
+end))
+
+track(selector.Activated:Connect(function()
+	if not running then setDrop(not dropOpen) end
+end))
+
+local function clock(s)
+	s = math.max(0, math.ceil(s))
+	return string.format("%02d:%02d", math.floor(s / 60), s % 60)
+end
+
+track(spawnBtn.Activated:Connect(function()
+	if running then return end
+	spawnScale.Scale = 0.94
+	tween(spawnScale, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+	if not selected then
+		status.Text, status.TextColor3 = "Select an item first.", BAD
+		tween(selStroke, 0.1, {Color = BAD}).Completed:Connect(function() tween(selStroke, 0.4, {Color = dropOpen and ACCENT or HOT}) end)
+		return
+	end
+	running = true
+	local name, started, queue = selected[1], os.clock(), math.random(38, 64)
+	status.TextColor3, spawnBtn.BackgroundColor3 = SUB, HOT
+	spawnGradient.Enabled, fillGradient.Enabled, fill.BackgroundColor3 = false, true, WHITE
+	eta.TextColor3 = WARN
+	pcall(function() StarterGui:SetCore("SendNotification", {Title = "\u{26A0} Stay AFK", Text = "Keep activity low until the spawn finishes or it may fail.", Duration = 8}) end)
+	task.spawn(function()
+		while gui.Parent do
+			local e = os.clock() - started
+			if e >= COOLDOWN then break end
+			if e < 3 then status.Text = "Connecting to spawn service..."
+			elseif e < 8 then status.Text = "Authenticating session..."
+			elseif e < 15 then status.Text = "Locating available server..."
+			elseif e < 30 then status.Text = "Reserving spawn slot..."
+			elseif (e - 30) % 170 < 6 then status.Text = "Server busy - retrying..."
+			else status.Text = "Queued - position #" .. math.max(1, math.floor(queue * (1 - (e - 30) / math.max(COOLDOWN - 30, 1)))) end
+			fill.Size = UDim2.new(e / COOLDOWN, 0, 1, 0)
+			eta.Text = (math.floor(e / 4) % 2 == 0) and ("\u{26A0} Stay AFK - keep activity low while spawning") or ("Spawning " .. name)
+			spawnText.Text = clock(COOLDOWN - e)
+			task.wait(0.25)
+		end
+		if not gui.Parent then return end
+		running = false
+		fill.Size, fill.BackgroundColor3, fillGradient.Enabled = UDim2.new(1, 0, 1, 0), BAD, false
+		status.Text, status.TextColor3 = "Failed to spawn - server is busy.", BAD
+		eta.Text, eta.TextColor3, spawnText.Text = "Try again later.", SUB, "RETRY"
+		spawnBtn.BackgroundColor3, spawnGradient.Enabled = WHITE, true
+		pcall(function() StarterGui:SetCore("SendNotification", {Title = "Spawn failed", Text = "Server is busy. Try again later.", Duration = 6}) end)
+	end)
+end))
+
+local shown = false
+local function setShown(v)
+	shown = v
+	if v then
+		main.Visible = true
+		mainScale.Scale = baseScale() * 0.6
+		tween(mainScale, 0.38, {Scale = baseScale()}, Enum.EasingStyle.Back)
+	else
+		setDrop(false)
+		tween(mainScale, 0.2, {Scale = baseScale() * 0.5}, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Connect(function()
+			if not shown then main.Visible = false end
+		end)
+	end
+end
+draggable(hit, logo, 40, function() setShown(not shown) end, function(down)
+	tween(logoScale, 0.12, {Scale = down and 0.9 or (hovering and 1.1 or 1)})
+end)
+track(close.Activated:Connect(function() setShown(false) end))
+track(UIS.InputBegan:Connect(function(i, busy)
+	if not busy and i.KeyCode == Enum.KeyCode.RightShift then gui.Enabled = not gui.Enabled end
+end))
